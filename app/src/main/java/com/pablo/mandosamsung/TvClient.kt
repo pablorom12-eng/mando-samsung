@@ -52,6 +52,7 @@ class TvClient(context: Context) {
     private var wanted = false
     private var attempts = 0
     private var secure = true
+    private var lastMsg = ""
     private val retryRun = Runnable { connect() }
 
     // La tele usa un certificado propio: se acepta solo para la IP de la tele.
@@ -107,6 +108,7 @@ class TvClient(context: Context) {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val o = JSONObject(text)
+                    lastMsg = o.optString("event") + " " + text.take(120)
                     when (o.optString("event")) {
                         "ms.channel.connect" -> {
                             val tk = o.optJSONObject("data")?.optString("token").orEmpty()
@@ -116,7 +118,8 @@ class TvClient(context: Context) {
                             conn.value = Conn.ON
                             fetchMac()
                         }
-                        "ms.channel.timeOut" -> message.value = "La tele no aceptó la conexión"
+                        "ms.channel.timeOut" -> message.value = "La tele no aceptó la conexión (timeOut)"
+                        "ms.channel.unauthorized" -> message.value = "La tele dice: no autorizado"
                     }
                 } catch (_: Exception) {}
             }
@@ -130,7 +133,7 @@ class TvClient(context: Context) {
                 val wasOn = conn.value == Conn.ON
                 conn.value = Conn.OFF
                 if (!wasOn) secure = !secure   // alterna wss:8002 / ws:8001 mientras no conecte
-                message.value = "Sin conexión con la tele. $info"
+                message.value = "Sin conexión con la tele. $info" + if (lastMsg.isNotBlank()) " | Tele: $lastMsg" else ""
                 if (wanted) {
                     attempts++
                     main.postDelayed(retryRun, minOf(2000L * attempts, 10000L))
