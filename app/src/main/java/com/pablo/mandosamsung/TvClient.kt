@@ -53,6 +53,7 @@ class TvClient(context: Context) {
     private var attempts = 0
     private var secure = true
     private var lastMsg = ""
+    private var blocked = false   // la tele ha rechazado: no reintentar solos
     private val retryRun = Runnable { connect() }
 
     // La tele usa un certificado propio: se acepta solo para la IP de la tele.
@@ -87,7 +88,8 @@ class TvClient(context: Context) {
         conn.value = Conn.OFF
     }
 
-    fun connect() {
+    fun connect(manual: Boolean = false) {
+        if (manual) { blocked = false; secure = true; lastMsg = "" }
         main.removeCallbacks(retryRun)
         ws?.cancel()
         ws = null
@@ -119,7 +121,7 @@ class TvClient(context: Context) {
                             fetchMac()
                         }
                         "ms.channel.timeOut" -> message.value = "La tele no aceptó la conexión (timeOut)"
-                        "ms.channel.unauthorized" -> message.value = "La tele dice: no autorizado"
+                        "ms.channel.unauthorized" -> { blocked = true; message.value = "La tele ha rechazado este mando. Cambia el nombre, pulsa Conectar y mira la tele." }
                     }
                 } catch (_: Exception) {}
             }
@@ -132,6 +134,7 @@ class TvClient(context: Context) {
                 if (w !== ws && w !== self) return
                 val wasOn = conn.value == Conn.ON
                 conn.value = Conn.OFF
+                if (blocked) return
                 if (!wasOn) secure = !secure   // alterna wss:8002 / ws:8001 mientras no conecte
                 message.value = "Sin conexión con la tele. $info" + if (lastMsg.isNotBlank()) " | Tele: $lastMsg" else ""
                 if (wanted) {

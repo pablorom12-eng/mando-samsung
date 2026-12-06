@@ -294,7 +294,7 @@ fun SetupDialog(tv: TvClient, msg: String, conn: Conn, onClose: () -> Unit) {
             TextButton(onClick = {
                 if (ip != tv.ip || nm != tv.name) tv.token = ""
                 tv.ip = ip; tv.name = nm.ifBlank { "Mando Pablo" }
-                tv.connect()
+                tv.connect(true)
             }) { Text("Conectar") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cerrar") } },
