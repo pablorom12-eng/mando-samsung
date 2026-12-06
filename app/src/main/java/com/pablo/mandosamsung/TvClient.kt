@@ -95,6 +95,7 @@ class TvClient(context: Context) {
         ws = null
         if (ip.isBlank()) { message.value = "Configura la IP de la tele"; return }
         conn.value = Conn.CONNECTING
+        message.value = "Conectando… mira la tele: debe salir un aviso con Permitir"
         val n = Base64.encodeToString(name.toByteArray(), Base64.NO_WRAP)
         val t = if (token.isNotBlank()) "&token=$token" else ""
         val req = Request.Builder()
