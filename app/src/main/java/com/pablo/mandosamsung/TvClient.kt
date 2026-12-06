@@ -51,6 +51,7 @@ class TvClient(context: Context) {
     private var ws: WebSocket? = null
     private var wanted = false
     private var attempts = 0
+    private var secure = true
     private val retryRun = Runnable { connect() }
 
     // La tele usa un certificado propio: se acepta solo para la IP de la tele.
@@ -94,7 +95,8 @@ class TvClient(context: Context) {
         val n = Base64.encodeToString(name.toByteArray(), Base64.NO_WRAP)
         val t = if (token.isNotBlank()) "&token=$token" else ""
         val req = Request.Builder()
-            .url("wss://$ip:8002/api/v2/channels/samsung.remote.control?name=$n$t")
+            .url(if (secure) "wss://$ip:8002/api/v2/channels/samsung.remote.control?name=$n$t"
+                 else "ws://$ip:8001/api/v2/channels/samsung.remote.control?name=$n$t")
             .build()
         var self: WebSocket? = null
         self = client.newWebSocket(req, object : WebSocketListener() {
@@ -119,13 +121,16 @@ class TvClient(context: Context) {
                 } catch (_: Exception) {}
             }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = lost(webSocket)
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = lost(webSocket)
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = lost(webSocket, "Cerrada ($code $reason)")
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
+                lost(webSocket, "${if (secure) "8002" else "8001"}: ${t.javaClass.simpleName} ${t.message ?: ""} ${response?.code ?: ""}".trim())
 
-            private fun lost(w: WebSocket) {
+            private fun lost(w: WebSocket, info: String) {
                 if (w !== ws && w !== self) return
+                val wasOn = conn.value == Conn.ON
                 conn.value = Conn.OFF
-                if (message.value.isBlank()) message.value = "Sin conexión con la tele"
+                if (!wasOn) secure = !secure   // alterna wss:8002 / ws:8001 mientras no conecte
+                message.value = "Sin conexión con la tele. $info"
                 if (wanted) {
                     attempts++
                     main.postDelayed(retryRun, minOf(2000L * attempts, 10000L))
